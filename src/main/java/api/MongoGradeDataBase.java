@@ -261,13 +261,44 @@ public class MongoGradeDataBase implements GradeDataBase {
                 .addHeader(CONTENT_TYPE, APPLICATION_JSON)
                 .build();
 
-        final Response response;
-        final JSONObject responseBody;
+        try (final Response response = client.newCall(request).execute()) {
+            final String raw = response.body().string();
+            final JSONObject responseBody = new JSONObject(raw);
 
-        // TODO Task 3b: Implement the logic to get the team information
-        // HINT 1: Look at the formTeam method to get an idea on how to parse the response
-        // HINT 2: You may find it useful to just initially print the contents of the JSON
-        //         then work on the details of how to parse it.
-        return null;
+            if (responseBody.getInt(STATUS_CODE) != SUCCESS_CODE) {
+                // Server reported an error; surface the message
+                throw new RuntimeException(responseBody.optString(MESSAGE, "Unknown error"));
+            }
+
+            // If you're not in a team yet, many APIs return team: null or omit it
+            if (!responseBody.has("team") || responseBody.isNull("team")) {
+                return Team.builder()
+                        .name(null)
+                        .members(new String[0])
+                        .build();
+            }
+
+            final JSONObject team = responseBody.getJSONObject("team");
+            final String name = team.optString(NAME, null);
+
+            final JSONArray membersArray = team.optJSONArray("members");
+            final String[] members;
+            if (membersArray == null) {
+                members = new String[0];
+            } else {
+                members = new String[membersArray.length()];
+                for (int i = 0; i < membersArray.length(); i++) {
+                    members[i] = membersArray.optString(i, null);
+                }
+            }
+
+            return Team.builder()
+                    .name(name)
+                    .members(members)
+                    .build();
+        } catch (IOException | JSONException e) {
+            throw new RuntimeException(e);
+        }
+
     }
 }
